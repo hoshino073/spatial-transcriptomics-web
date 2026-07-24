@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload &amp; Analyze — Spatial TME Atlas</title>
+<meta name="description" content="Upload your own spatial transcriptomics dataset and run the tumor–immune spatial architecture pipeline — metrics, reproducibility, robustness and permutation validation tests — entirely in your browser.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/analyze/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div class="bg-orbs"><div class="a"></div><div class="b"></div></div>
+<div class="page">
+
+  <nav class="top">
+    <a href="index.html" class="brand" style="cursor:pointer">
+      <div class="dot"></div>
+      <div class="word">Spatial TME Atlas</div>
+    </a>
+    <div class="links">
+      <a class="navlink home" href="index.html">← Atlas home</a>
+      <a class="navlink" href="analyze.html" style="color:#7fdcff;background:rgba(126,220,255,.08)">Upload &amp; Analyze</a>
+      <a class="navlink" href="notebooks/">Notebooks</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="eyebrow">Bring your own dataset</div>
+    <h1 class="title">Upload &amp; Analyze</h1>
+    <p class="sub">Upload a spot-level table (or a raw-ish expression + coordinates matrix) from <em>any</em> spatial transcriptomics dataset — Visium, ST-Net, or your own pipeline's export — and run the tumor–immune spatial architecture &amp; validation pipeline entirely in this browser tab. Nothing is uploaded to a server.</p>
+  </section>
+
+  <div class="wrap mt24">
+
+    <!-- ============================= UPLOAD ============================= -->
+    <div class="card">
+      <h3>Step 1 · Load a dataset</h3>
+      <div class="grid2">
+        <div>
+          <div class="dropzone" id="dropzone-spot">
+            <input type="file" id="file-spot" accept=".csv">
+            <div class="label">📄 Spot table (CSV)</div>
+            <div class="sub">columns like section/patient/x/y/spot_class, timepoint, pw_*/sig_* pathway scores</div>
+          </div>
+        </div>
+        <div>
+          <div class="dropzone" id="dropzone-expr">
+            <input type="file" id="file-expr" accept=".csv">
+            <div class="label">🧬 Expression matrix + coordinates (CSV)</div>
+            <div class="sub">spots as rows, x/y + gene-symbol columns — classified client-side into Tumor/Immune/Stromal</div>
+          </div>
+        </div>
+      </div>
+      <div class="flex-between mt16">
+        <button class="btn accent" id="btn-demo">▶ Load demo dataset (synthetic self-test)</button>
+        <span id="upload-status" class="foot-note" style="display:none"></span>
+      </div>
+      <p class="foot-note mt16">Column names are auto-detected against common aliases (e.g. <code class="inline">sample_id</code>, <code class="inline">tissue_class</code>, <code class="inline">pxl_row_in_fullres</code> all map onto the canonical schema) — see <code class="inline">assets/analyze/lib/pipeline.js</code> for the full alias table. This is the same input contract as <code class="inline">spatial-validation.ipynb</code>: it does not re-run QC/normalization/clustering, it validates and analyzes tables you already have (or a raw expression matrix, scored the same way as <code class="inline">final-proj-coords.ipynb</code> Step 5).</p>
+    </div>
+
+    <!-- ============================= CONFIG =============================== -->
+    <div class="card hidden" id="config-card">
+      <h3>Step 2 · Configure</h3>
+      <div class="controls-row">
+        <div class="field">
+          <label>Tumor class</label>
+          <select id="cfg-tumor"></select>
+        </div>
+        <div class="field">
+          <label>Immune class</label>
+          <select id="cfg-immune"></select>
+        </div>
+        <div class="field">
+          <label>kNN neighbours (k)</label>
+          <input type="number" id="cfg-k" value="6" min="3" max="20">
+        </div>
+        <div class="field">
+          <label>Permutations / section</label>
+          <input type="number" id="cfg-nperm" value="200" min="20" max="1000" step="20">
+        </div>
+        <button class="btn primary" id="btn-run" disabled>Run full analysis</button>
+      </div>
+      <div id="run-progress-wrap" class="hidden">
+        <div id="run-progress-label" class="foot-note mono"></div>
+        <div class="progress"><div id="run-progress-bar" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <!-- ============================= DRUG UPLOAD (optional, standalone) === -->
+    <div class="card">
+      <h3>Optional · Predicted drug-sensitivity table</h3>
+      <p class="desc">oncoPredict / GDSC2 requires R + Bioconductor and cannot run in a browser (see the note in the Drug Sensitivity tab) — but if you already have a <code class="inline">DrugPredictions.csv</code> from Stage 6, upload it here to validate, paired-test and plot it.</p>
+      <div class="dropzone" id="dropzone-drug" style="max-width:420px">
+        <input type="file" id="file-drug" accept=".csv">
+        <div class="label">💊 DrugPredictions.csv</div>
+        <div class="sub">wide oncoPredict export, or a long patient/timepoint/drug/predicted_ic50 table</div>
+      </div>
+      <div id="drug-status" class="foot-note mt16"></div>
+    </div>
+
+    <!-- ============================= RESULTS =============================== -->
+    <div id="results-shell" class="hidden mt24">
+      <div id="selftest-banner" class="self-test-banner hidden">⚠ SELF-TEST MODE — this is the synthetic demo dataset. Results below are structurally correct but not real biology.</div>
+
+      <div class="tabbar">
+        <button class="active" data-tab="overview">Overview</button>
+        <button data-tab="metrics">Spatial Metrics</button>
+        <button data-tab="repro">Reproducibility</button>
+        <button data-tab="robustness">Robustness &amp; Tests</button>
+        <button data-tab="svn">Spatial vs Non-spatial</button>
+        <button data-tab="drug">Drug Sensitivity</button>
+        <button data-tab="export">Export</button>
+      </div>
+
+      <!-- Overview -->
+      <div class="tabpanel" id="panel-overview">
+        <div class="card">
+          <h3>Step 1 · Audit — what's in this dataset</h3>
+          <div class="grid3" id="ov-stats"></div>
+          <div class="mt16" id="ov-notes"></div>
+        </div>
+        <div class="card">
+          <h3>Subtype / cohort breakdown</h3>
+          <div id="ov-subtype"></div>
+        </div>
+        <div class="card"><p class="foot-note mono" id="ov-cols"></p></div>
+      </div>
+
+      <!-- Spatial metrics -->
+      <div class="tabpanel hidden" id="panel-metrics">
+        <div class="card">
+          <h3>Step 3 · Missing spatial metrics</h3>
+          <p class="desc">Contact density, boundary engagement, immune penetration (2 definitions), immune exclusion, interface fragmentation — computed per section on a k-nearest-neighbour spatial graph, rolled up to the biological-replicate level (breast → patient, biliary → patient × timepoint).</p>
+          <div class="chartbox tall"><canvas id="metrics-chart"></canvas></div>
+          <div class="flex-between mt16"><span></span><button class="btn sm" id="btn-export-metrics">↓ export section metrics CSV</button></div>
+          <div class="mt16" id="metrics-section-table"></div>
+        </div>
+      </div>
+
+      <!-- Reproducibility -->
+      <div class="tabpanel hidden" id="panel-repro">
+        <div class="card">
+          <h3>Step 4 · Breast replicate reproducibility</h3>
+          <p class="desc">ICC(2,1) two-way random, absolute agreement, with 95% CI; within-patient CV; Bland–Altman; replicate Spearman — on the main interface metric, across replicate sections of the same patient. Biliary pre/post pairs are excluded (not technical replicates).</p>
+          <div id="repro-empty" class="foot-note">Need ≥2 patients with ≥2 replicate sections each (non pre/post) to compute this.</div>
+          <div id="repro-content" class="hidden">
+            <div class="grid3" id="repro-stats"></div>
+            <div class="mt16"><canvas id="forest-canvas" style="width:100%;height:90px"></canvas></div>
+            <div class="grid2 mt16">
+              <div><div class="chartbox"><canvas id="repro-scatter"></canvas></div></div>
+              <div><div class="chartbox"><canvas id="ba-scatter"></canvas></div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Robustness & Tests -->
+      <div class="tabpanel hidden" id="panel-robustness">
+        <div class="card">
+          <h3>Step 5a · Threshold sensitivity</h3>
+          <p class="desc">Re-derives spot classification at low/default/high rank-percentile cut-offs on a continuous margin score, and compares to the original classification with Cohen's κ, Adjusted Rand Index, and % agreement.</p>
+          <div id="thresh-chart-wrap" class="chartbox"><canvas id="thresh-chart"></canvas></div>
+          <div class="mt16" id="thresh-table"></div>
+          <p class="foot-note mt16" id="thresh-note"></p>
+        </div>
+        <div class="card">
+          <h3>Step 5b · Leave-one-marker-out</h3>
+          <p class="desc">Drops each lineage marker set in turn and recomputes spot classification, to check no single marker set is silently driving the result.</p>
+          <div id="ablate-table"></div>
+          <p class="foot-note mt16" id="ablate-note"></p>
+        </div>
+        <div class="card">
+          <h3>Step 6 · Spatial negative controls — label permutation tests</h3>
+          <p class="desc">For each section, spatial coordinates and class proportions are held fixed while labels are permuted N times, forming a null distribution for contact density / interface fraction / fragmentation. The observed value gets a two-sided empirical p-value against that null, BH-FDR corrected across sections. This is the core validation test suite from <code class="inline">spatial-validation.ipynb</code> Step 6.</p>
+          <div class="chartbox"><canvas id="perm-hist-canvas" style="width:100%;height:220px"></canvas></div>
+          <div class="flex-between mt16"><span></span><button class="btn sm" id="btn-export-perm">↓ export permutation results CSV</button></div>
+          <div class="mt16" id="perm-table"></div>
+        </div>
+      </div>
+
+      <!-- Spatial vs non-spatial -->
+      <div class="tabpanel hidden" id="panel-svn">
+        <div class="card">
+          <h3>Step 7 · Spatial vs. non-spatial added value</h3>
+          <p class="desc">Compares non-spatial baselines (whole-section immune fraction, mean checkpoint score) against spatial metrics (interface fraction, contact density, boundary engagement, penetration, exclusion) via paired pre→post effect sizes on biliary patients, and flags patients whose spatial architecture shifts even when whole-tissue numbers barely move.</p>
+          <div id="svn-empty" class="foot-note">Needs paired pre/post biliary sections.</div>
+          <div id="svn-content" class="hidden">
+            <div class="chartbox tall"><canvas id="svn-chart"></canvas></div>
+            <div class="mt16" id="svn-table"></div>
+            <h3 class="mt24">Most discordant patients</h3>
+            <div id="discordant-table"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Drug sensitivity -->
+      <div class="tabpanel hidden" id="panel-drug">
+        <div class="card">
+          <h3>Step 8 · Predicted drug sensitivity</h3>
+          <p class="desc">
+            oncoPredict + GDSC2 (ridge regression trained on ~800 cancer cell lines) needs R/Bioconductor and a
+            multi-hundred-MB reference dataset — it cannot run inside a static web page, so this stage is never
+            re-run here. What <em>can</em> run in the browser is everything downstream: validating drug names,
+            patient IDs and pre/post pairing, then paired significance tests — exactly what Step 8 of
+            <code class="inline">spatial-validation.ipynb</code> does to an existing <code class="inline">DrugPredictions.csv</code>.
+            The R script that produces that file is in
+            <a href="pipeline/stage6_oncopredict.R" download>pipeline/stage6_oncopredict.R</a> — run it once in
+            R/Kaggle/Colab, then upload the result above.
+          </p>
+          <div class="controls-row">
+            <div class="field">
+              <label>Region</label>
+              <select id="cfg-drug-region"><option value="interface" selected>interface</option><option value="tumor_core">tumor_core</option><option value="immune">immune</option><option value="all">all (pooled)</option></select>
+            </div>
+          </div>
+          <div id="drug-results" class="hidden">
+            <p class="foot-note" id="drug-region-used"></p>
+            <div class="chartbox tall"><canvas id="drug-chart"></canvas></div>
+            <h3 class="mt24">Primary drugs (Gemcitabine, Cisplatin, 5-FU, Oxaliplatin)</h3>
+            <div id="drug-primary-table"></div>
+            <h3 class="mt24">Exploratory drugs (top 12 by |Δ|)</h3>
+            <div id="drug-exploratory-table"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Export -->
+      <div class="tabpanel hidden" id="panel-export">
+        <div class="card">
+          <h3>Export tables</h3>
+          <p class="desc">Every table computed above can be exported as CSV, matching the file names <code class="inline">spatial-validation.ipynb</code> writes to its output directory.</p>
+          <div class="controls-row">
+            <button class="btn" id="export-audit-btn">↓ existing_analysis_audit.csv</button>
+            <button class="btn" id="export-patient-metrics-btn">↓ additional_patient_spatial_metrics.csv</button>
+            <button class="btn" id="export-manifest-btn">↓ run_manifest.json</button>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Run log</h3>
+          <p class="desc">Mirrors the notebook's own manifest — every step logs what it loaded, verified, calculated, skipped, failed, or exported.</p>
+          <div class="manifest" id="manifest-log"></div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <footer class="wrap mt24" style="padding-bottom:60px">
+    <p class="foot-note">All computation runs locally in your browser — files are never uploaded anywhere. Source: <a href="https://github.com/hoshino073/spatial-transcriptomics-web">GitHub</a>. Original notebooks in <a href="notebooks/">/notebooks</a>.</p>
+  </footer>
+
+</div>
+<script type="module" src="assets/analyze/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notebooks &amp; Pipeline — Spatial TME Atlas</title>
+<meta name="description" content="The original research notebooks and R pipeline stage behind the Spatial TME Atlas, available for download.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/analyze/style.css">
+</head>
+<body>
+<div class="bg-orbs"><div class="a"></div><div class="b"></div></div>
+<div class="page">
+  <nav class="top">
+    <a href="../index.html" class="brand" style="cursor:pointer">
+      <div class="dot"></div>
+      <div class="word">Spatial TME Atlas</div>
+    </a>
+    <div class="links">
+      <a class="navlink home" href="../index.html">← Atlas home</a>
+      <a class="navlink" href="../analyze.html">Upload &amp; Analyze</a>
+      <a class="navlink" href="index.html" style="color:#7fdcff;background:rgba(126,220,255,.08)">Notebooks</a>
+    </div>
+  </nav>
+
+  <section class="hero">
+    <div class="eyebrow">Source materials</div>
+    <h1 class="title">Notebooks &amp; Pipeline</h1>
+    <p class="sub">The full research pipeline behind this site, as three Jupyter notebooks plus one standalone R script. The <a href="../analyze.html">Upload &amp; Analyze</a> page reimplements the parts of this pipeline that are tractable client-side (Steps 3–8 of the validation notebook, and the marker-scoring half of Step 5 in the coords notebook); everything involving raw sequencing I/O, scanpy/Leiden clustering, or oncoPredict/GDSC2 still needs to be run here first.</p>
+  </section>
+
+  <div class="wrap mt24">
+    <div class="card">
+      <h3>1 · Data pipeline (Python)</h3>
+      <p class="desc">Loads raw Visium / ST-Net data, QCs and normalizes, scores marker/pathway/TLS gene sets, classifies spots into Tumor/Immune/Stromal/Transitional, derives the tumor–immune interface, builds pseudobulk regions, and runs a Python (no-R) drug-sensitivity ridge regression against GDSC2.</p>
+      <a class="btn" href="final-proj-coords.ipynb" download>↓ final-proj-coords.ipynb</a>
+    </div>
+    <div class="card">
+      <h3>2 · Validation &amp; robustness notebook (Python)</h3>
+      <p class="desc">Builds on the exported tables from (1): audits completeness, independently reproduces the primary R statistical tests, computes the 5 spatial metrics, breast replicate reproducibility (ICC/CV/Bland-Altman), threshold-sensitivity &amp; leave-one-marker-out robustness checks, label-permutation negative controls, spatial-vs-non-spatial added value, and formats predicted drug sensitivity. This is the notebook the <a href="../analyze.html">Upload &amp; Analyze</a> page ports to JavaScript.</p>
+      <a class="btn" href="spatial-validation.ipynb" download>↓ spatial-validation.ipynb</a>
+    </div>
+    <div class="card">
+      <h3>3 · Stage 6 drug-sensitivity prediction (R)</h3>
+      <p class="desc">oncoPredict + GDSC2 ridge regression, run in R (Kaggle/RStudio/Colab). Needs Bioconductor and the GDSC2 reference dataset (~hundreds of MB) — cannot run in a browser. Produces <code class="inline">DrugPredictions.csv</code>, which the Drug Sensitivity tab of Upload &amp; Analyze can then load and paired-test.</p>
+      <a class="btn" href="final-proj-r.ipynb" download>↓ final-proj-r.ipynb</a>
+      <a class="btn" href="../pipeline/stage6_oncopredict.R" download>↓ stage6_oncopredict.R (extracted script)</a>
+    </div>
+  </div>
+
+  <footer class="wrap mt24" style="padding-bottom:60px">
+    <p class="foot-note">← <a href="../index.html">Back to Spatial TME Atlas</a></p>
+  </footer>
+</div>
+</body>
+</html>
